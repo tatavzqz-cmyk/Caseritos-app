@@ -194,6 +194,7 @@ input[type=number]{width:100%;min-height:44px;padding:8px 12px;border-radius:12p
     <div id="edKids"></div>
     <button class="btn" id="addKid">+ Agregar persona</button>
     <h3>Tareas</h3>
+    <p class="lbl" id="weekNow"></p>
     <p class="lbl">Elegí quién la hace y qué días. Si marcás a todos los chicos y todos los días, es una tarea fija para todos.</p>
     <div id="edTasks"></div>
     <button class="btn" id="addTask">+ Agregar tarea</button>
@@ -223,7 +224,8 @@ let extras=[],spent={},shop=[],menu={},view='t',db=null,canWrite=true,cfg=null,c
 try{sel=localStorage.getItem('tareas.kid')}catch(e){}
 
 function weekDates(){const d=new Date(today.getFullYear(),today.getMonth(),today.getDate());const dow=(d.getDay()+6)%7;d.setDate(d.getDate()-dow);return Array.from({length:7},(_,i)=>{const x=new Date(d);x.setDate(d.getDate()+i);return x})}
-function tasksFor(kid,date){if(!cfg)return[];const dow=date.getDay();return(cfg.tasks||[]).filter(t=>Array.isArray(t.kids)&&t.kids.includes(kid)&&Array.isArray(t.days)&&t.days.includes(dow))}
+function weekAB(date){const m=new Date(date.getFullYear(),date.getMonth(),date.getDate());m.setDate(m.getDate()-(m.getDay()+6)%7);const e=new Date(2026,0,5);return((Math.round((m-e)/864e5/7)%2)+2)%2===0?'A':'B'}
+function tasksFor(kid,date){if(!cfg)return[];const dow=date.getDay(),wk=weekAB(date);return(cfg.tasks||[]).filter(t=>(!t.week||t.week===wk)&&Array.isArray(t.kids)&&t.kids.includes(kid)&&Array.isArray(t.days)&&t.days.includes(dow))}
 function doneMap(kid,date){const d=done[ymd(date)+'_'+kid];return(d&&d.tasks)||{}}
 function count(kid,date){const ts=tasksFor(kid,date),m=doneMap(kid,date);return[ts.filter(t=>m[t.id]).length,ts.length]}
 
@@ -420,14 +422,15 @@ $('pinForm').addEventListener('submit',e=>{e.preventDefault();const pin=String((
 function openEditor(){draft=JSON.parse(JSON.stringify({kids:cfg.kids||[],tasks:cfg.tasks||[],pin:cfg.pin||'1234'}));
   if(!draft.kids.length)draft.kids.push({id:uid(),name:'',color:COLORS[0][0]});
   draft.menu=JSON.parse(JSON.stringify(menu||{}));
-  $('edPin').value=draft.pin;drawStats();drawPending();const pi=prizeInfo();$('edGoal').value=pi.g;$('edPrize').value=(cfg.prize&&cfg.prize.text)||'';$('edErr').textContent='';drawEditor();drawMenuEd();show('edOvl',true)}
+  $('edPin').value=draft.pin;drawStats();drawPending();const pi=prizeInfo();$('edGoal').value=pi.g;$('edPrize').value=(cfg.prize&&cfg.prize.text)||'';$('edErr').textContent='';drawEditor();drawMenuEd();$('weekNow').textContent='Esta semana es la '+weekAB(today)+'. Las tareas de "Semana A" o "Semana B" se turnan: van una semana sí y otra no.';show('edOvl',true)}
 
 function drawMenuEd(){$('edMenu').innerHTML=[1,2,3,4,5,6,0].map(d=>{const m=draft.menu[d]||{};return `<div class="mrow"><span>${DAYN[d][0].toUpperCase()+DAYN[d].slice(1)}</span><input type="text" data-md="${d}" data-mf="al" value="${esc(m.al)}" placeholder="Almuerzo" aria-label="Almuerzo del ${DAYN[d]}"><input type="text" data-md="${d}" data-mf="ce" value="${esc(m.ce)}" placeholder="Cena" aria-label="Cena del ${DAYN[d]}"></div>`}).join('')}
 function drawEditor(){
   $('edKids').innerHTML=draft.kids.map((k,i)=>`<div class="krow"><input type="text" data-k="${i}" data-f="name" value="${esc(k.name)}" placeholder="Nombre" aria-label="Nombre de la persona ${i+1}"><select data-k="${i}" data-f="color" aria-label="Color">${COLORS.map(([c,n])=>`<option value="${c}"${c===k.color?' selected':''}>${n}</option>`).join('')}</select><button class="btn del" data-delk="${i}" aria-label="Quitar">✕</button></div>`).join('');
   $('edTasks').innerHTML=draft.tasks.map((t,i)=>`<div class="tcard"><div class="row"><input type="text" style="flex:1" data-t="${i}" value="${esc(t.title)}" placeholder="Ej: Tender la cama" aria-label="Tarea"><button class="btn del" data-delt="${i}" aria-label="Borrar tarea">✕</button></div>
     <span class="lbl">Quién</span><div class="chips">${draft.kids.map(k=>`<button class="chip" style="--c:${safeColor(k.color)}" data-tk="${i}" data-kid="${esc(k.id)}" aria-pressed="${t.kids.includes(k.id)}">${esc(k.name||'Sin nombre')}</button>`).join('')}<button class="chip" data-tall="${i}">Todos</button></div>
-    <span class="lbl">Qué días</span><div class="chips">${[1,2,3,4,5,6,0].map(d=>`<button class="chip" data-td="${i}" data-day="${d}" aria-pressed="${t.days.includes(d)}" aria-label="${DAYN[d]}">${DAYS[d]}</button>`).join('')}<button class="chip" data-tevery="${i}">Todos</button></div></div>`).join('')||'<p class="empty">No hay tareas todavía.</p>';
+    <span class="lbl">Qué días</span><div class="chips">${[1,2,3,4,5,6,0].map(d=>`<button class="chip" data-td="${i}" data-day="${d}" aria-pressed="${t.days.includes(d)}" aria-label="${DAYN[d]}">${DAYS[d]}</button>`).join('')}<button class="chip" data-tevery="${i}">Todos</button></div>
+    <span class="lbl">Qué semanas</span><div class="chips">${[['','Todas'],['A','Semana A'],['B','Semana B']].map(([w,l])=>`<button class="chip" data-tw="${i}" data-week="${w}" aria-pressed="${(t.week||'')===w}">${l}</button>`).join('')}</div></div>`).join('')||'<p class="empty">No hay tareas todavía.</p>';
 }
 $('edOvl').addEventListener('input',e=>{const el=e.target;
   if(el.dataset.k!=null){draft.kids[+el.dataset.k][el.dataset.f]=el.value;if(el.dataset.f==='color')drawEditor()}
@@ -440,6 +443,7 @@ $('edOvl').addEventListener('click',e=>{const b=e.target.closest('button');if(!b
   else if(d.tk!=null){const t=draft.tasks[+d.tk];t.kids=t.kids.includes(d.kid)?t.kids.filter(x=>x!==d.kid):[...t.kids,d.kid]}
   else if(d.tall!=null){const t=draft.tasks[+d.tall];t.kids=t.kids.length===draft.kids.length?[]:draft.kids.map(k=>k.id)}
   else if(d.td!=null){const t=draft.tasks[+d.td],n=+d.day;t.days=t.days.includes(n)?t.days.filter(x=>x!==n):[...t.days,n]}
+  else if(d.tw!=null){const t=draft.tasks[+d.tw];if(d.week)t.week=d.week;else delete t.week}
   else if(d.tevery!=null){const t=draft.tasks[+d.tevery];t.days=t.days.length===7?[]:[0,1,2,3,4,5,6]}
   else return;drawEditor()});
 $('addKid').onclick=()=>{draft.kids.push({id:uid(),name:'',color:COLORS[draft.kids.length%COLORS.length][0]});drawEditor();const ins=$('edKids').querySelectorAll('input');ins[ins.length-1].focus()};
